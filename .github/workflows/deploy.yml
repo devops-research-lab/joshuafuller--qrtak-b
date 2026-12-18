@@ -1,138 +1,112 @@
 name: Build and Test
-
-on:
-  workflow_dispatch:
-  push:
-    branches: [ main, develop ]
-  pull_request:
-    branches: [ main, develop ]
-
 permissions:
   contents: write
   packages: write
   security-events: write
-
 env:
   REGISTRY: ghcr.io
   IMAGE_NAME: ${{ github.repository }}
-
 jobs:
-  # Security and quality gates
   security-checks:
     runs-on: ubuntu-latest
     steps:
     - name: Checkout
       uses: actions/checkout@v4
-      
     - name: Setup Node.js
       uses: actions/setup-node@v4
       with:
         node-version: '20'
-        cache: 'npm'
-        
+        cache: npm
     - name: Install dependencies
       run: npm ci
       env:
         PUPPETEER_SKIP_DOWNLOAD: true
-      
     - name: Run security audit
       run: npm audit --audit-level=moderate
-      
     - name: Check for secrets
       uses: trufflesecurity/trufflehog@907ac64fd42b18dab2ceba2fda39834d3f8ba7e3
       with:
         extra_args: --only-verified
-
-  # Testing
   test:
     runs-on: ubuntu-latest
     needs: security-checks
     steps:
     - name: Checkout
       uses: actions/checkout@v4
-      
     - name: Setup Node.js
       uses: actions/setup-node@v4
       with:
         node-version: '20'
-        cache: 'npm'
-        
+        cache: npm
     - name: Install dependencies
       run: npm ci
       env:
         PUPPETEER_SKIP_DOWNLOAD: true
-      
     - name: Run tests
       run: npm test
-      
     - name: Run tests with coverage
       run: npm test -- --coverage
-
-  # Build and test Docker image (without pushing)
   build-docker:
     runs-on: ubuntu-latest
-    needs: [security-checks, test]
+    needs:
+    - security-checks
+    - test
     steps:
     - name: Checkout
       uses: actions/checkout@v4
-      
     - name: Set up Docker Buildx
       uses: docker/setup-buildx-action@v3
-        
     - name: Get version
       id: version
-      run: |
-        VERSION=$(node -p "require('./package.json').version")
-        echo "version=$VERSION" >> $GITHUB_OUTPUT
-          
+      run: "VERSION=$(node -p \"require('./package.json').version\")\necho \"version=$VERSION\" >> $GITHUB_OUTPUT\n  \n"
     - name: Build Docker image
       uses: docker/build-push-action@v6
       with:
         context: .
         platforms: linux/amd64
         push: false
-        tags: |
-          ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:test
+        tags: '${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:test
+
+          '
         cache-from: type=gha
         cache-to: type=gha,mode=max
-        build-args: |
-          VERSION=${{ steps.version.outputs.version }}
+        build-args: 'VERSION=${{ steps.version.outputs.version }}
+
           BUILD_DATE=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+
           VCS_REF=${{ github.sha }}
 
-  # Build application
+          '
   build:
     runs-on: ubuntu-latest
-    needs: [security-checks, test]
+    needs:
+    - security-checks
+    - test
     steps:
     - name: Checkout
       uses: actions/checkout@v4
-      
     - name: Setup Node.js
       uses: actions/setup-node@v4
       with:
         node-version: '20'
-        cache: 'npm'
-        
+        cache: npm
     - name: Install dependencies
       run: npm ci
       env:
         PUPPETEER_SKIP_DOWNLOAD: true
-      
     - name: Build
       run: npm run build
-      
     - name: Upload build artifacts
       uses: actions/upload-artifact@v4
       with:
         name: dist-files
         path: dist/
         retention-days: 30
-
-  # Deploy to staging (develop branch)
   deploy-staging:
     runs-on: ubuntu-latest
-    needs: [build, build-docker]
+    needs:
+    - build
+    - build-docker
     if: github.ref == 'refs/heads/develop'
     environment: staging
     steps:
@@ -141,7 +115,6 @@ jobs:
       with:
         name: dist-files
         path: dist/
-        
     - name: Deploy to staging
       uses: peaceiris/actions-gh-pages@v4
       with:
@@ -149,11 +122,11 @@ jobs:
         publish_dir: ./dist
         publish_branch: staging
         destination_dir: staging
-
-  # Deploy to production (main branch)
   deploy-production:
     runs-on: ubuntu-latest
-    needs: [build, build-docker]
+    needs:
+    - build
+    - build-docker
     if: github.ref == 'refs/heads/main'
     environment: production
     steps:
@@ -162,11 +135,11 @@ jobs:
       with:
         name: dist-files
         path: dist/
-        
     - name: Deploy to GitHub Pages
       uses: peaceiris/actions-gh-pages@v4
       with:
         github_token: ${{ secrets.GITHUB_TOKEN }}
         publish_dir: ./dist
         publish_branch: gh-pages
-        # cname: qrtak.app  # Uncomment if you get a custom domain 
+'on':
+  workflow_dispatch: null

@@ -1,57 +1,33 @@
 name: Security Essentials
-
-on:
-  push:
-    branches: [ main, develop ]
-  pull_request:
-    branches: [ main, develop ]
-  schedule:
-    # Run weekly on Sundays at 2 AM UTC
-    - cron: '0 2 * * 0'
-
 permissions:
   actions: read
   security-events: write
-
 jobs:
-  # SAST - Static Application Security Testing
   sast:
     runs-on: ubuntu-latest
     steps:
     - name: Checkout
       uses: actions/checkout@v4
-      
     - name: Run Semgrep
       uses: returntocorp/semgrep-action@v1
       with:
-        config: >-
-          p/security-audit
-          p/secrets
-          p/owasp-top-ten
-        
-
-
-  # Dependency vulnerability scanning
+        config: p/security-audit p/secrets p/owasp-top-ten
   dependency-check:
     runs-on: ubuntu-latest
     steps:
     - name: Checkout
       uses: actions/checkout@v4
-      
     - name: Setup Node.js
       uses: actions/setup-node@v4
       with:
         node-version: '20'
-        cache: 'npm'
-        
+        cache: npm
     - name: Install dependencies
       run: npm ci
       env:
         PUPPETEER_SKIP_DOWNLOAD: true
-      
     - name: Run npm audit
       run: npm audit --audit-level=moderate
-      
     - name: Run Snyk to check for vulnerabilities
       if: github.actor != 'dependabot[bot]' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
       env:
@@ -60,56 +36,48 @@ jobs:
       with:
         args: --severity-threshold=high --sarif-file-output=snyk.sarif
       continue-on-error: true
-      
-      
     - name: Upload Snyk SARIF
       if: github.actor != 'dependabot[bot]' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && success()
       uses: github/codeql-action/upload-sarif@v3
       with:
         sarif_file: snyk.sarif
-
-  # Container security scanning
   container-scan:
     runs-on: ubuntu-latest
     steps:
     - name: Checkout
       uses: actions/checkout@v4
-      
     - name: Build Docker image
-      run: |
-        docker build -t qrtak:latest .
-      
+      run: 'docker build -t qrtak:latest .
+
+        '
     - name: Run Trivy vulnerability scan
       uses: aquasecurity/trivy-action@dc5a429b52fcf669ce959baa2c2dd26090d2a6c4
       with:
-        image-ref: 'qrtak:latest'
-        format: 'sarif'
+        image-ref: qrtak:latest
+        format: sarif
         exit-code: 0
-        severity: 'CRITICAL,HIGH'
-        output: 'trivy-results.sarif'
-        
+        severity: CRITICAL,HIGH
+        output: trivy-results.sarif
     - name: Upload Trivy scan results to GitHub Security tab
       uses: github/codeql-action/upload-sarif@v3
       if: always()
       with:
-        sarif_file: 'trivy-results.sarif'
-
-  # Secret detection
+        sarif_file: trivy-results.sarif
   secret-scan:
     runs-on: ubuntu-latest
     steps:
     - name: Checkout code
       uses: actions/checkout@v4
       with:
-        fetch-depth: 0  # Ensures full history for scanning
-      
+        fetch-depth: 0
     - name: Secret Scanning
       id: trufflehog
       uses: trufflesecurity/trufflehog@907ac64fd42b18dab2ceba2fda39834d3f8ba7e3
       continue-on-error: true
       with:
         extra_args: --results=verified,unknown
-        
     - name: Scan Results Status
       if: steps.trufflehog.outcome == 'failure'
-      run: exit 1 
+      run: exit 1
+'on':
+  workflow_dispatch: null

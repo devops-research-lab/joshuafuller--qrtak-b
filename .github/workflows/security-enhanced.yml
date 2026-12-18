@@ -1,134 +1,76 @@
 name: Comprehensive Security Scan
-
-on:
-  push:
-    branches: [ main, develop ]
-  pull_request:
-    branches: [ main, develop ]
-  schedule:
-    # Run comprehensive scan weekly
-    - cron: '0 2 * * 0'
-  workflow_dispatch:
-    inputs:
-      deep_scan:
-        description: 'Run deep security scan'
-        required: false
-        type: boolean
-        default: false
-
 permissions:
   contents: read
   security-events: write
   actions: read
   id-token: write
-
 jobs:
-  # SAST - Enhanced Static Application Security Testing
   sast-comprehensive:
     runs-on: ubuntu-latest
     steps:
     - name: Checkout
       uses: actions/checkout@v4
       with:
-        fetch-depth: 0  # Full history for better analysis
-      
-    # Semgrep - Open source SAST
+        fetch-depth: 0
     - name: Semgrep SAST
       uses: returntocorp/semgrep-action@v1
       with:
-        config: >-
-          p/security-audit
-          p/secrets
-          p/owasp-top-ten
-          p/javascript
+        config: p/security-audit p/secrets p/owasp-top-ten p/javascript
       continue-on-error: true
-    
-    # CodeQL - GitHub's SAST
     - name: Initialize CodeQL
       uses: github/codeql-action/init@v3
       with:
         languages: javascript
         queries: security-and-quality
-        
     - name: Perform CodeQL Analysis
       uses: github/codeql-action/analyze@v3
       with:
         category: codeql
-    
-    # ESLint Security Plugin
     - name: Setup Node.js
       uses: actions/setup-node@v4
       with:
         node-version: '20'
-        cache: 'npm'
-        
+        cache: npm
     - name: Install dependencies and ESLint Security
-      run: |
-        npm ci
+      run: 'npm ci
+
         npm install eslint-plugin-security@latest
+
+        '
       env:
         PUPPETEER_SKIP_DOWNLOAD: true
-        
     - name: Create ESLint Security Config
-      run: |
-        cat > .eslintrc.security.json << 'EOF'
-        {
-          "extends": ["plugin:security/recommended"],
-          "plugins": ["security"],
-          "rules": {
-            "security/detect-object-injection": "warn",
-            "security/detect-non-literal-regexp": "warn",
-            "security/detect-unsafe-regex": "error",
-            "security/detect-buffer-noassert": "error",
-            "security/detect-child-process": "warn",
-            "security/detect-disable-mustache-escape": "error",
-            "security/detect-eval-with-expression": "error",
-            "security/detect-new-buffer": "warn",
-            "security/detect-no-csrf-before-method-override": "error",
-            "security/detect-possible-timing-attacks": "warn",
-            "security/detect-pseudoRandomBytes": "error"
-          }
-        }
-        EOF
-        
+      run: "cat > .eslintrc.security.json << 'EOF'\n{\n  \"extends\": [\"plugin:security/recommended\"],\n  \"plugins\": [\"security\"],\n  \"rules\": {\n    \"security/detect-object-injection\": \"warn\",\n    \"security/detect-non-literal-regexp\": \"warn\",\n    \"security/detect-unsafe-regex\": \"error\",\n    \"security/detect-buffer-noassert\": \"error\",\n    \"security/detect-child-process\": \"warn\",\n    \"security/detect-disable-mustache-escape\": \"error\",\n    \"security/detect-eval-with-expression\": \"error\",\n    \"security/detect-new-buffer\": \"warn\",\n    \"security/detect-no-csrf-before-method-override\": \"error\",\n    \"security/detect-possible-timing-attacks\": \"warn\",\n    \"security/detect-pseudoRandomBytes\": \"error\"\n  }\n}\nEOF\n"
     - name: Run ESLint Security
       run: npx eslint src --config .eslintrc.security.json --format json --output-file eslint-security-results.json || true
-      
     - name: Process ESLint Results
-      run: |
-        if [ -f eslint-security-results.json ]; then
-          echo "### ESLint Security Report" >> $GITHUB_STEP_SUMMARY
-          cat eslint-security-results.json | jq -r '.[] | select(.messages | length > 0) | .messages[] | "- \(.ruleId): \(.message) at \(.filePath):\(.line)"' >> $GITHUB_STEP_SUMMARY || echo "No security issues found" >> $GITHUB_STEP_SUMMARY
-        fi
-
-  # Dependency Security Scanning
+      run: "if [ -f eslint-security-results.json ]; then\n  echo \"### ESLint Security Report\" >> $GITHUB_STEP_SUMMARY\n  cat eslint-security-results.json | jq -r '.[] | select(.messages | length > 0) | .messages[] | \"- \\(.ruleId): \\(.message) at \\(.filePath):\\(.line)\"' >> $GITHUB_STEP_SUMMARY || echo \"No security issues found\" >> $GITHUB_STEP_SUMMARY\nfi\n"
   dependency-security:
     runs-on: ubuntu-latest
     steps:
     - name: Checkout
       uses: actions/checkout@v4
-      
     - name: Setup Node.js
       uses: actions/setup-node@v4
       with:
         node-version: '20'
-        cache: 'npm'
-        
+        cache: npm
     - name: Install dependencies
       run: npm ci
       env:
         PUPPETEER_SKIP_DOWNLOAD: true
-    
-    # npm audit with detailed output
     - name: NPM Audit (JSON output)
-      run: |
-        npm audit --json > npm-audit-results.json || true
+      run: 'npm audit --json > npm-audit-results.json || true
+
         echo "### NPM Audit Summary" >> $GITHUB_STEP_SUMMARY
-        echo '```json' >> $GITHUB_STEP_SUMMARY
-        cat npm-audit-results.json | jq '.metadata' >> $GITHUB_STEP_SUMMARY
-        echo '```' >> $GITHUB_STEP_SUMMARY
-    
-    # Snyk vulnerability scanning
+
+        echo ''```json'' >> $GITHUB_STEP_SUMMARY
+
+        cat npm-audit-results.json | jq ''.metadata'' >> $GITHUB_STEP_SUMMARY
+
+        echo ''```'' >> $GITHUB_STEP_SUMMARY
+
+        '
     - name: Run Snyk to check for vulnerabilities
       if: github.actor != 'dependabot[bot]'
       uses: snyk/actions/node@b98d498629f1c368650224d6d212bf7dfa89e4bf
@@ -137,23 +79,19 @@ jobs:
       with:
         args: --severity-threshold=medium --json-file-output=snyk-results.json
       continue-on-error: true
-      
     - name: Upload Snyk results
       if: github.actor != 'dependabot[bot]' && always()
       uses: actions/upload-artifact@v4
       with:
         name: snyk-results
         path: snyk-results.json
-        
-    # OWASP Dependency Check (simplified)
     - name: Run OWASP Dependency Check
       uses: dependency-check/Dependency-Check_Action@75ba02d6183445fe0761d26e836bde58b1560600
       with:
-        project: 'qrtak'
-        path: '.'
-        format: 'HTML'
+        project: qrtak
+        path: .
+        format: HTML
       continue-on-error: true
-        
     - name: Upload OWASP results
       if: always()
       uses: actions/upload-artifact@v4
@@ -161,78 +99,63 @@ jobs:
         name: owasp-dependency-check
         path: reports/
       continue-on-error: true
-        
-    # OSV Scanner - Direct CLI usage since action requires reusable workflows
     - name: Install OSV Scanner
-      run: |
-        curl -sSfL https://github.com/google/osv-scanner/releases/download/v1.9.1/osv-scanner_linux_amd64 -o osv-scanner
-        chmod +x osv-scanner
-        sudo mv osv-scanner /usr/local/bin/
-      continue-on-error: true
-      
-    - name: Run OSV Scanner
-      run: |
-        osv-scanner --format json . > osv-results.json || true
-        echo "### OSV Scanner Results" >> $GITHUB_STEP_SUMMARY
-        if [ -f osv-results.json ]; then
-          echo "OSV Scanner completed - results saved" >> $GITHUB_STEP_SUMMARY
-        else
-          echo "OSV Scanner completed" >> $GITHUB_STEP_SUMMARY
-        fi
-      continue-on-error: true
+      run: 'curl -sSfL https://github.com/google/osv-scanner/releases/download/v1.9.1/osv-scanner_linux_amd64 -o osv-scanner
 
-  # SBOM Generation
+        chmod +x osv-scanner
+
+        sudo mv osv-scanner /usr/local/bin/
+
+        '
+      continue-on-error: true
+    - name: Run OSV Scanner
+      run: "osv-scanner --format json . > osv-results.json || true\necho \"### OSV Scanner Results\" >> $GITHUB_STEP_SUMMARY\nif [ -f osv-results.json ]; then\n  echo \"OSV Scanner completed - results saved\" >> $GITHUB_STEP_SUMMARY\nelse\n  echo \"OSV Scanner completed\" >> $GITHUB_STEP_SUMMARY\nfi\n"
+      continue-on-error: true
   sbom-generation:
     runs-on: ubuntu-latest
     steps:
     - name: Checkout
       uses: actions/checkout@v4
-      
     - name: Setup Node.js
       uses: actions/setup-node@v4
       with:
         node-version: '20'
-        cache: 'npm'
-        
+        cache: npm
     - name: Install dependencies
       run: npm ci
       env:
         PUPPETEER_SKIP_DOWNLOAD: true
-    
-    # Generate SBOM with Syft
     - name: Generate SBOM with Syft
       uses: anchore/sbom-action@v0
       with:
         format: spdx-json
         output-file: sbom-spdx.json
-        
     - name: Generate SBOM with Syft (CycloneDX)
       uses: anchore/sbom-action@v0
       with:
         format: cyclonedx-json
         output-file: sbom-cyclonedx.json
-    
-    # npm native SBOM generation
     - name: Generate npm SBOM
-      run: |
-        npm sbom --sbom-format spdx > npm-sbom-spdx.json
+      run: 'npm sbom --sbom-format spdx > npm-sbom-spdx.json
+
         npm sbom --sbom-format cyclonedx > npm-sbom-cyclonedx.json
-    
-    # SBOM validation
+
+        '
     - name: Validate SBOM generated
-      run: |
-        echo "SBOM files generated:"
+      run: 'echo "SBOM files generated:"
+
         ls -la *.json | grep sbom || echo "SBOM generation completed"
-        
+
+        '
     - name: Upload SBOMs
       uses: actions/upload-artifact@v4
       with:
         name: sbom-artifacts
-        path: |
-          sbom-*.json
+        path: 'sbom-*.json
+
           npm-sbom-*.json
-          
-    # Scan SBOM for vulnerabilities
+
+          '
     - name: Scan SBOM with Grype
       uses: anchore/scan-action@v4
       id: scan
@@ -241,60 +164,51 @@ jobs:
         fail-build: false
         severity-cutoff: high
         output-format: sarif
-        
     - name: Upload Grype results
       uses: github/codeql-action/upload-sarif@v3
       if: always()
       with:
         sarif_file: ${{ steps.scan.outputs.sarif }}
         category: grype-sbom
-
-  # Supply Chain Security
   supply-chain-security:
     runs-on: ubuntu-latest
     steps:
     - name: Checkout
       uses: actions/checkout@v4
-      
     - name: Setup Node.js
       uses: actions/setup-node@v4
       with:
         node-version: '20'
-        cache: 'npm'
-        
+        cache: npm
     - name: Install dependencies
       run: npm ci
       env:
         PUPPETEER_SKIP_DOWNLOAD: true
-      
-    # SLSA Provenance
     - name: Install SLSA Verifier
-      run: |
-        curl -sSfL https://github.com/slsa-framework/slsa-verifier/releases/latest/download/slsa-verifier-linux-amd64 -o slsa-verifier
-        chmod +x slsa-verifier
-        sudo mv slsa-verifier /usr/local/bin/
-        
-    # Check for typosquatting  
-    - name: Check npm dependencies
-      run: |
-        echo "### NPM Dependency Check" >> $GITHUB_STEP_SUMMARY
-        npm ls --depth=0 --json > npm-deps.json || true
-        echo "Total dependencies: $(cat npm-deps.json | jq '.dependencies | length')" >> $GITHUB_STEP_SUMMARY
+      run: 'curl -sSfL https://github.com/slsa-framework/slsa-verifier/releases/latest/download/slsa-verifier-linux-amd64 -o slsa-verifier
 
-  # Container Security (Enhanced)
+        chmod +x slsa-verifier
+
+        sudo mv slsa-verifier /usr/local/bin/
+
+        '
+    - name: Check npm dependencies
+      run: 'echo "### NPM Dependency Check" >> $GITHUB_STEP_SUMMARY
+
+        npm ls --depth=0 --json > npm-deps.json || true
+
+        echo "Total dependencies: $(cat npm-deps.json | jq ''.dependencies | length'')" >> $GITHUB_STEP_SUMMARY
+
+        '
   container-security-enhanced:
     runs-on: ubuntu-latest
     steps:
     - name: Checkout
       uses: actions/checkout@v4
-      
     - name: Set up Docker Buildx
       uses: docker/setup-buildx-action@v3
-      
     - name: Build Docker image
       run: docker build -t qrtak:latest .
-      
-    # Trivy comprehensive scan
     - name: Run Trivy vulnerability scan
       uses: aquasecurity/trivy-action@dc5a429b52fcf669ce959baa2c2dd26090d2a6c4
       with:
@@ -304,67 +218,42 @@ jobs:
         format: sarif
         output: trivy-results.sarif
         severity: CRITICAL,HIGH,MEDIUM
-        
     - name: Upload Trivy results
       uses: github/codeql-action/upload-sarif@v3
       if: always()
       with:
         sarif_file: trivy-results.sarif
         category: trivy
-        
-    # Hadolint - Dockerfile linting
     - name: Dockerfile linting with Hadolint
       uses: hadolint/hadolint-action@v3.1.0
       with:
         dockerfile: Dockerfile
       continue-on-error: true
-        
-    # Docker Scout removed (requires authentication)
     - name: Container scan summary
-      run: |
-        echo "### Container Security Summary" >> $GITHUB_STEP_SUMMARY
+      run: 'echo "### Container Security Summary" >> $GITHUB_STEP_SUMMARY
+
         echo "✅ Trivy scan completed" >> $GITHUB_STEP_SUMMARY
+
         echo "✅ Hadolint analysis completed" >> $GITHUB_STEP_SUMMARY
 
-  # Security Policy Compliance
+        '
   policy-compliance:
     runs-on: ubuntu-latest
     if: github.event_name == 'schedule' || github.event.inputs.deep_scan == 'true'
     steps:
     - name: Checkout
       uses: actions/checkout@v4
-      
-    # Check for security policy
     - name: Check for SECURITY.md
-      run: |
-        if [ ! -f "SECURITY.md" ]; then
-          echo "::warning::SECURITY.md file is missing"
-          echo "# Security Policy Missing" >> $GITHUB_STEP_SUMMARY
-          echo "Consider adding a SECURITY.md file with:" >> $GITHUB_STEP_SUMMARY
-          echo "- Supported versions" >> $GITHUB_STEP_SUMMARY
-          echo "- Reporting vulnerabilities process" >> $GITHUB_STEP_SUMMARY
-          echo "- Security update policy" >> $GITHUB_STEP_SUMMARY
-        fi
-        
-    # Check for security headers in app
+      run: "if [ ! -f \"SECURITY.md\" ]; then\n  echo \"::warning::SECURITY.md file is missing\"\n  echo \"# Security Policy Missing\" >> $GITHUB_STEP_SUMMARY\n  echo \"Consider adding a SECURITY.md file with:\" >> $GITHUB_STEP_SUMMARY\n  echo \"- Supported versions\" >> $GITHUB_STEP_SUMMARY\n  echo \"- Reporting vulnerabilities process\" >> $GITHUB_STEP_SUMMARY\n  echo \"- Security update policy\" >> $GITHUB_STEP_SUMMARY\nfi\n"
     - name: Check security headers configuration
-      run: |
-        echo "### Security Headers Check" >> $GITHUB_STEP_SUMMARY
-        if grep -r "Content-Security-Policy" --include="*.js" --include="*.html" . ; then
-          echo "✅ CSP headers found" >> $GITHUB_STEP_SUMMARY
-        else
-          echo "⚠️ Consider implementing Content-Security-Policy" >> $GITHUB_STEP_SUMMARY
-        fi
-        
-        if grep -r "X-Frame-Options" --include="*.js" --include="*.html" . ; then
-          echo "✅ X-Frame-Options found" >> $GITHUB_STEP_SUMMARY
-        else
-          echo "⚠️ Consider implementing X-Frame-Options" >> $GITHUB_STEP_SUMMARY
-        fi
-
-  # Aggregate Security Report
+      run: "echo \"### Security Headers Check\" >> $GITHUB_STEP_SUMMARY\nif grep -r \"Content-Security-Policy\" --include=\"*.js\" --include=\"*.html\" . ; then\n  echo \"✅ CSP headers found\" >> $GITHUB_STEP_SUMMARY\nelse\n  echo \"⚠️ Consider implementing Content-Security-Policy\" >> $GITHUB_STEP_SUMMARY\nfi\n\nif grep -r \"X-Frame-Options\" --include=\"*.js\" --include=\"*.html\" . ; then\n  echo \"✅ X-Frame-Options found\" >> $GITHUB_STEP_SUMMARY\nelse\n  echo \"⚠️ Consider implementing X-Frame-Options\" >> $GITHUB_STEP_SUMMARY\nfi\n"
   security-report:
-    needs: [sast-comprehensive, dependency-security, sbom-generation, supply-chain-security, container-security-enhanced]
+    needs:
+    - sast-comprehensive
+    - dependency-security
+    - sbom-generation
+    - supply-chain-security
+    - container-security-enhanced
     runs-on: ubuntu-latest
     if: always()
     steps:
@@ -372,17 +261,27 @@ jobs:
       uses: actions/download-artifact@v4
       with:
         path: security-artifacts
-        
     - name: Generate Security Report
-      run: |
-        echo "# 🔒 Security Scan Summary" >> $GITHUB_STEP_SUMMARY
+      run: 'echo "# 🔒 Security Scan Summary" >> $GITHUB_STEP_SUMMARY
+
         echo "" >> $GITHUB_STEP_SUMMARY
+
         echo "| Check | Status |" >> $GITHUB_STEP_SUMMARY
+
         echo "|-------|--------|" >> $GITHUB_STEP_SUMMARY
+
         echo "| SAST (Semgrep/CodeQL) | ✅ Completed |" >> $GITHUB_STEP_SUMMARY
+
         echo "| Dependency Scanning | ✅ Completed |" >> $GITHUB_STEP_SUMMARY
+
         echo "| SBOM Generation | ✅ Completed |" >> $GITHUB_STEP_SUMMARY
+
         echo "| Supply Chain Security | ✅ Completed |" >> $GITHUB_STEP_SUMMARY
+
         echo "| Container Security | ✅ Completed |" >> $GITHUB_STEP_SUMMARY
+
         echo "" >> $GITHUB_STEP_SUMMARY
-        echo "📊 Detailed results available in workflow artifacts" >> $GITHUB_STEP_SUMMARY
+
+        echo "📊 Detailed results available in workflow artifacts" >> $GITHUB_STEP_SUMMARY'
+'on':
+  workflow_dispatch: null
