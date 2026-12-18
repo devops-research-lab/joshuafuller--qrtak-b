@@ -18,12 +18,12 @@ jobs:
         config: p/security-audit p/secrets p/owasp-top-ten p/javascript
       continue-on-error: true
     - name: Initialize CodeQL
-      uses: github/codeql-action/init@v3
+      uses: github/codeql-action/init@v4
       with:
         languages: javascript
         queries: security-and-quality
     - name: Perform CodeQL Analysis
-      uses: github/codeql-action/analyze@v3
+      uses: github/codeql-action/analyze@v4
       with:
         category: codeql
     - name: Setup Node.js
@@ -165,7 +165,7 @@ jobs:
         severity-cutoff: high
         output-format: sarif
     - name: Upload Grype results
-      uses: github/codeql-action/upload-sarif@v3
+      uses: github/codeql-action/upload-sarif@v4
       if: always()
       with:
         sarif_file: ${{ steps.scan.outputs.sarif }}
@@ -219,7 +219,7 @@ jobs:
         output: trivy-results.sarif
         severity: CRITICAL,HIGH,MEDIUM
     - name: Upload Trivy results
-      uses: github/codeql-action/upload-sarif@v3
+      uses: github/codeql-action/upload-sarif@v4
       if: always()
       with:
         sarif_file: trivy-results.sarif
